@@ -7,6 +7,7 @@ import com.bank.clients.dto.ClientResponse;
 import com.bank.clients.exception.DuplicateResourceException;
 import com.bank.clients.exception.ResourceNotFoundException;
 import com.bank.clients.mapper.ClientMapper;
+import com.bank.clients.messaging.ClientEventPublisher;
 import com.bank.clients.repository.ClientRepository;
 import com.bank.clients.service.ClientService;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,7 @@ public class ClientServiceImpl implements ClientService {
     private final ClientRepository repository;
     private final ClientMapper mapper;
     private final PasswordEncoder passwordEncoder;
+    private final ClientEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -35,7 +37,9 @@ public class ClientServiceImpl implements ClientService {
         }
         Client client = mapper.toEntity(request);
         client.setPassword(passwordEncoder.encode(request.password()));
-        return mapper.toResponse(repository.save(client));
+        Client saved = repository.save(client);
+        eventPublisher.publish("CREATED", saved);
+        return mapper.toResponse(saved);
     }
 
     @Override
@@ -66,7 +70,9 @@ public class ClientServiceImpl implements ClientService {
 
         mapper.updateEntity(client, request);
         client.setPassword(passwordEncoder.encode(request.password()));
-        return mapper.toResponse(repository.save(client));
+        Client saved = repository.save(client);
+        eventPublisher.publish("UPDATED", saved);
+        return mapper.toResponse(saved);
     }
 
     @Override
@@ -77,13 +83,17 @@ public class ClientServiceImpl implements ClientService {
         if (request.password() != null) {
             client.setPassword(passwordEncoder.encode(request.password()));
         }
-        return mapper.toResponse(repository.save(client));
+        Client saved = repository.save(client);
+        eventPublisher.publish("UPDATED", saved);
+        return mapper.toResponse(saved);
     }
 
     @Override
     @Transactional
     public void delete(Long id) {
-        repository.delete(getOrThrow(id));
+        Client client = getOrThrow(id);
+        repository.delete(client);
+        eventPublisher.publish("DELETED", client);
     }
 
     private Client getOrThrow(Long id) {

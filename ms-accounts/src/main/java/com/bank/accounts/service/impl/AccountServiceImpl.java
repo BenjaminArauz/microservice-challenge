@@ -1,12 +1,14 @@
 package com.bank.accounts.service.impl;
 
 import com.bank.accounts.domain.Account;
+import com.bank.accounts.domain.ClientRef;
 import com.bank.accounts.dto.*;
 import com.bank.accounts.exception.BusinessRuleException;
 import com.bank.accounts.exception.DuplicateResourceException;
 import com.bank.accounts.exception.ResourceNotFoundException;
 import com.bank.accounts.mapper.AccountMapper;
 import com.bank.accounts.repository.AccountRepository;
+import com.bank.accounts.repository.ClientRefRepository;
 import com.bank.accounts.repository.MovementRepository;
 import com.bank.accounts.service.AccountService;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +23,7 @@ public class AccountServiceImpl implements AccountService {
 
     private final AccountRepository accountRepository;
     private final MovementRepository movementRepository;
+    private final ClientRefRepository clientRefRepository;
     private final AccountMapper mapper;
 
     @Override
@@ -29,6 +32,7 @@ public class AccountServiceImpl implements AccountService {
         if (accountRepository.existsByAccountNumber(request.accountNumber())) {
             throw new DuplicateResourceException("Ya existe una cuenta con el número: " + request.accountNumber());
         }
+        validateClient(request.clientId());
         return mapper.toResponse(accountRepository.save(mapper.toEntity(request)));
     }
 
@@ -51,6 +55,9 @@ public class AccountServiceImpl implements AccountService {
     @Transactional
     public AccountResponse update(Long id, AccountUpdateRequest request) {
         Account account = getOrThrow(id);
+        if (!request.clientId().equals(account.getClientId())) {
+            validateClient(request.clientId());
+        }
         mapper.applyUpdate(account, request);
         return mapper.toResponse(accountRepository.save(account));
     }
@@ -59,6 +66,9 @@ public class AccountServiceImpl implements AccountService {
     @Transactional
     public AccountResponse patch(Long id, AccountPatchRequest request) {
         Account account = getOrThrow(id);
+        if (request.clientId() != null && !request.clientId().equals(account.getClientId())) {
+            validateClient(request.clientId());
+        }
         mapper.applyPatch(account, request);
         return mapper.toResponse(accountRepository.save(account));
     }
@@ -76,5 +86,13 @@ public class AccountServiceImpl implements AccountService {
     private Account getOrThrow(Long id) {
         return accountRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Cuenta no encontrada con id: " + id));
+    }
+
+    private void validateClient(Long clientId) {
+        ClientRef client = clientRefRepository.findById(clientId)
+                .orElseThrow(() -> new BusinessRuleException("El cliente con id " + clientId + " no existe"));
+        if (!client.getStatus()) {
+            throw new BusinessRuleException("El cliente " + client.getName() + " está inactivo");
+        }
     }
 }
